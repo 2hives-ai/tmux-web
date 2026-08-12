@@ -59,6 +59,7 @@ func (c *Client) Connect() error {
 
 	regMsg := types.WSMessage{
 		Type:      "register",
+		Action:    "register",
 		AgentName: c.agentName,
 	}
 	data, _ := json.Marshal(regMsg)

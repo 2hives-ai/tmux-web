@@ -2,10 +2,8 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"net/http"
-	"os/exec"
 	"strings"
 	"sync"
 
@@ -27,26 +25,26 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
-type Client struct {
+type WSClient struct {
 	hub  *Hub
 	conn *websocket.Conn
 	send chan []byte
 }
 
 type Hub struct {
-	clients    map[*Client]bool
+	clients    map[*WSClient]bool
 	broadcast  chan []byte
-	register   chan *Client
-	unregister chan *Client
+	register   chan *WSClient
+	unregister chan *WSClient
 	mu         sync.RWMutex
 }
 
 func NewHub() *Hub {
 	return &Hub{
-		clients:    make(map[*Client]bool),
+		clients:    make(map[*WSClient]bool),
 		broadcast:  make(chan []byte, 256),
-		register:   make(chan *Client),
-		unregister: make(chan *Client),
+		register:   make(chan *WSClient),
+		unregister: make(chan *WSClient),
 	}
 }
 
@@ -66,7 +64,7 @@ func (h *Hub) Run() {
 			h.mu.Unlock()
 		case message := <-h.broadcast:
 			h.mu.RLock()
-			var stale []*Client
+			var stale []*WSClient
 			for client := range h.clients {
 				select {
 				case client.send <- message:
@@ -99,7 +97,7 @@ func (h *Hub) Broadcast(msg types.WSMessage) {
 	h.broadcast <- data
 }
 
-func (c *Client) readPump() {
+func (c *WSClient) readPump() {
 	defer func() {
 		c.hub.unregister <- c
 		c.conn.Close()
@@ -143,18 +141,14 @@ func (c *Client) readPump() {
 			}
 
 		case "resize":
-			target := msg.Session
-			if msg.Window > 0 {
-				target = fmt.Sprintf("%s:%d", msg.Session, msg.Window)
+			if stream != nil {
+				stream.Resize(msg.Cols, msg.Rows)
 			}
-			exec.Command("tmux", "resize-window", "-t", target,
-				"-x", fmt.Sprintf("%d", msg.Cols),
-				"-y", fmt.Sprintf("%d", msg.Rows)).Run()
 		}
 	}
 }
 
-func (c *Client) streamOutput(stream *tmux.PaneStream) {
+func (c *WSClient) streamOutput(stream *tmux.PaneStream) {
 	buf := make([]byte, 4096)
 	for {
 		n, err := stream.Read(buf)
@@ -167,7 +161,7 @@ func (c *Client) streamOutput(stream *tmux.PaneStream) {
 	}
 }
 
-func (c *Client) writePump() {
+func (c *WSClient) writePump() {
 	defer c.conn.Close()
 	for message := range c.send {
 		if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
@@ -181,7 +175,7 @@ func HandleWebSocket(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	client := &Client{hub: hub, conn: conn, send: make(chan []byte, 256)}
+	client := &WSClient{hub: hub, conn: conn, send: make(chan []byte, 256)}
 	hub.register <- client
 	go client.writePump()
 	go client.readPump()

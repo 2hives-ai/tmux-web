@@ -49,21 +49,43 @@ class TmuxWeb {
         list.innerHTML = '';
 
         this.sessions.forEach(session => {
-            const sessionEl = document.createElement('div');
-            sessionEl.className = `session-item${session.name === this.activeSession ? ' active' : ''}`;
-            sessionEl.innerHTML = `<div class="session-name">${this.escapeHtml(session.name)}</div>`;
-            sessionEl.onclick = () => this.switchSession(session.name);
-            sessionEl.oncontextmenu = (e) => this.showContextMenu(e, 'session', session.name);
-            list.appendChild(sessionEl);
+            const isActive = session.name === this.activeSession;
+            const windowCount = session.windows ? session.windows.length : 0;
 
-            if (session.windows) {
+            // If only 1 window, show session + window on one line
+            if (windowCount <= 1) {
+                const el = document.createElement('div');
+                el.className = `session-item${isActive ? ' active' : ''}`;
+                const winName = windowCount === 1 ? session.windows[0].name : '';
+                el.innerHTML = `<span class="session-line">` +
+                    `<span class="session-indicator">${isActive ? '>' : ' '}</span>` +
+                    `<span class="session-name">${this.escapeHtml(session.name)}` +
+                    (winName ? ` <span style="color:var(--ctp-subtext0)">[${this.escapeHtml(winName)}]</span>` : '') +
+                    `</span></span>`;
+                el.onclick = () => this.switchSession(session.name);
+                el.oncontextmenu = (e) => this.showContextMenu(e, 'session', session.name);
+                list.appendChild(el);
+            } else {
+                // Multiple windows: session line + window lines
+                const el = document.createElement('div');
+                el.className = `session-item${isActive ? ' active' : ''}`;
+                el.innerHTML = `<span class="session-line">` +
+                    `<span class="session-indicator">${isActive ? '>' : '-'}</span>` +
+                    `<span class="session-name">${this.escapeHtml(session.name)}</span>` +
+                    `</span>`;
+                el.onclick = () => this.switchSession(session.name);
+                el.oncontextmenu = (e) => this.showContextMenu(e, 'session', session.name);
+                list.appendChild(el);
+
                 session.windows.forEach(window => {
-                    const windowEl = document.createElement('div');
-                    windowEl.className = `window-item${session.name === this.activeSession && window.index === this.activeWindow ? ' active' : ''}`;
-                    windowEl.textContent = `${window.index}: ${window.name}`;
-                    windowEl.onclick = () => this.switchWindow(session.name, window.index);
-                    windowEl.oncontextmenu = (e) => this.showContextMenu(e, 'window', session.name, window.index);
-                    list.appendChild(windowEl);
+                    const isWinActive = isActive && window.index === this.activeWindow;
+                    const winEl = document.createElement('div');
+                    winEl.className = `window-item${isWinActive ? ' active' : ''}`;
+                    winEl.innerHTML = `<span class="window-indicator">${isWinActive ? '>' : ' '}</span>` +
+                        `<span>${window.index}:${this.escapeHtml(window.name)}</span>`;
+                    winEl.onclick = () => this.switchWindow(session.name, window.index);
+                    winEl.oncontextmenu = (e) => this.showContextMenu(e, 'window', session.name, window.index);
+                    list.appendChild(winEl);
                 });
             }
         });
@@ -79,6 +101,7 @@ class TmuxWeb {
                 session: name,
                 window: 0
             }));
+            setTimeout(() => this.fitAndResize(), 100);
         }
     }
 
@@ -92,6 +115,7 @@ class TmuxWeb {
                 session: session,
                 window: index
             }));
+            setTimeout(() => this.fitAndResize(), 100);
         }
     }
 
@@ -176,14 +200,14 @@ class TmuxWeb {
             fontFamily: 'Menlo, Monaco, "Courier New", monospace',
         });
 
-        const fitAddon = new FitAddon.FitAddon();
-        this.term.loadAddon(fitAddon);
+        this.fitAddon = new FitAddon.FitAddon();
+        this.term.loadAddon(this.fitAddon);
 
         const webgl = new WebglAddon.WebglAddon();
         this.term.loadAddon(webgl);
 
         this.term.open(document.getElementById('terminal'));
-        fitAddon.fit();
+        this.fitAndResize();
 
         this.term.onData(data => {
             if (this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -191,7 +215,21 @@ class TmuxWeb {
             }
         });
 
-        window.addEventListener('resize', () => fitAddon.fit());
+        window.addEventListener('resize', () => this.fitAndResize());
+    }
+
+    fitAndResize() {
+        if (!this.fitAddon || !this.term) return;
+        this.fitAddon.fit();
+        if (this.ws && this.ws.readyState === WebSocket.OPEN && this.activeSession) {
+            this.ws.send(JSON.stringify({
+                type: 'resize',
+                session: this.activeSession,
+                window: this.activeWindow || 0,
+                cols: this.term.cols,
+                rows: this.term.rows
+            }));
+        }
     }
 
     escapeHtml(str) {
