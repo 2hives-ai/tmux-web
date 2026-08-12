@@ -49,5 +49,6 @@ func (ps *PaneStream) Write(data []byte) (int, error) {
 
 func (ps *PaneStream) Close() error {
 	ps.stdin.Close()
-	return ps.cmd.Process.Kill()
+	ps.cmd.Process.Kill()
+	return ps.cmd.Wait()
 }

@@ -3,9 +3,19 @@ package tmux
 import (
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 	"tmux-web/internal/types"
 )
+
+var validName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+func validateName(name string) error {
+	if !validName.MatchString(name) {
+		return fmt.Errorf("invalid name: %q (only alphanumeric, underscore, hyphen allowed)", name)
+	}
+	return nil
+}
 
 type Client struct{}
 
@@ -16,7 +26,7 @@ func NewClient() *Client {
 func (c *Client) ListSessions() ([]types.Session, error) {
 	out, err := exec.Command("tmux", "list-sessions", "-F", "#{session_name}").Output()
 	if err != nil {
-		return []types.Session{}, nil
+		return nil, err
 	}
 
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
@@ -38,7 +48,7 @@ func (c *Client) ListSessions() ([]types.Session, error) {
 func (c *Client) ListWindows(session string) ([]types.Window, error) {
 	out, err := exec.Command("tmux", "list-windows", "-t", session, "-F", "#{window_index}:#{window_name}").Output()
 	if err != nil {
-		return []types.Window{}, nil
+		return nil, err
 	}
 
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
@@ -63,14 +73,26 @@ func (c *Client) ListWindows(session string) ([]types.Window, error) {
 }
 
 func (c *Client) NewSession(name string) error {
+	if err := validateName(name); err != nil {
+		return err
+	}
 	return exec.Command("tmux", "new-session", "-d", "-s", name).Run()
 }
 
 func (c *Client) KillSession(name string) error {
+	if err := validateName(name); err != nil {
+		return err
+	}
 	return exec.Command("tmux", "kill-session", "-t", name).Run()
 }
 
 func (c *Client) RenameSession(old, new string) error {
+	if err := validateName(old); err != nil {
+		return err
+	}
+	if err := validateName(new); err != nil {
+		return err
+	}
 	return exec.Command("tmux", "rename-session", "-t", old, new).Run()
 }
 

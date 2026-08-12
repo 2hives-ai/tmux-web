@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 	"tmux-web/internal/tmux"
@@ -24,7 +25,8 @@ func (s *HTTPServer) HandleSessions(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		sessions, err := s.tmux.ListSessions()
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			log.Printf("ListSessions error: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		json.NewEncoder(w).Encode(sessions)
@@ -42,7 +44,8 @@ func (s *HTTPServer) HandleSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.tmux.NewSession(req.Name); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			log.Printf("NewSession error: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		s.hub.Broadcast(types.WSMessage{Type: "event", Action: "created", Session: req.Name})
@@ -61,7 +64,8 @@ func (s *HTTPServer) HandleSession(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodDelete:
 		if err := s.tmux.KillSession(name); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			log.Printf("KillSession error: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		s.hub.Broadcast(types.WSMessage{Type: "event", Action: "killed", Session: name})
@@ -76,7 +80,8 @@ func (s *HTTPServer) HandleSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.tmux.RenameSession(name, req.NewName); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			log.Printf("RenameSession error: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		s.hub.Broadcast(types.WSMessage{Type: "event", Action: "renamed", Session: req.NewName})
