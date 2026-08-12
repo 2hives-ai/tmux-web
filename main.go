@@ -1,10 +1,11 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"tmux-web/internal/server"
+	"tmux-web/internal/tmux"
 )
 
 func main() {
@@ -13,10 +14,15 @@ func main() {
 		port = p
 	}
 
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "tmux-web placeholder")
-	})
+	tmuxClient := tmux.NewClient()
+	hub := server.NewHub()
+	go hub.Run()
+
+	httpServer := server.NewHTTPServer(tmuxClient, hub)
+
+	mux := http.NewServeMux()
+	httpServer.RegisterRoutes(mux)
 
 	log.Printf("tmux-web listening on http://localhost:%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, nil))
+	log.Fatal(http.ListenAndServe(":"+port, mux))
 }

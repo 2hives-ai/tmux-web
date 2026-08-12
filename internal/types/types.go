@@ -12,6 +12,7 @@ type Window struct {
 
 type WSMessage struct {
 	Type    string      `json:"type"`
+	Action  string      `json:"action,omitempty"`
 	Data    interface{} `json:"data,omitempty"`
 	Session string      `json:"session,omitempty"`
 	Window  int         `json:"window,omitempty"`
