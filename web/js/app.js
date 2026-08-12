@@ -17,6 +17,10 @@ class TmuxWeb {
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         this.ws = new WebSocket(`${protocol}//${location.host}/ws`);
 
+        this.ws.onopen = () => {
+            this.initTerminal();
+        };
+
         this.ws.onmessage = (event) => {
             const msg = JSON.parse(event.data);
             if (msg.type === 'sessions') {
@@ -24,6 +28,8 @@ class TmuxWeb {
                 this.renderSidebar();
             } else if (msg.type === 'event') {
                 this.fetchSessions();
+            } else if (msg.type === 'output' && this.term) {
+                this.term.write(msg.data);
             }
         };
 
@@ -156,6 +162,36 @@ class TmuxWeb {
             if (e.key === 'Enter') document.getElementById('btn-create').click();
             if (e.key === 'Escape') document.getElementById('btn-cancel').click();
         };
+    }
+
+    initTerminal() {
+        this.term = new Terminal({
+            theme: {
+                background: '#1e1e2e',
+                foreground: '#cdd6f4',
+                cursor: '#f5e0dc',
+                selectionBackground: '#45475a',
+            },
+            fontSize: 14,
+            fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+        });
+
+        const fitAddon = new FitAddon.FitAddon();
+        this.term.loadAddon(fitAddon);
+
+        const webgl = new WebglAddon.WebglAddon();
+        this.term.loadAddon(webgl);
+
+        this.term.open(document.getElementById('terminal'));
+        fitAddon.fit();
+
+        this.term.onData(data => {
+            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                this.ws.send(JSON.stringify({ type: 'input', data }));
+            }
+        });
+
+        window.addEventListener('resize', () => fitAddon.fit());
     }
 
     escapeHtml(str) {

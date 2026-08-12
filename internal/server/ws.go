@@ -2,11 +2,14 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
+	"os/exec"
 	"sync"
 
 	"github.com/gorilla/websocket"
+	"tmux-web/internal/tmux"
 	"tmux-web/internal/types"
 )
 
@@ -80,18 +83,66 @@ func (c *Client) readPump() {
 		c.hub.unregister <- c
 		c.conn.Close()
 	}()
+
+	var stream *tmux.PaneStream
+
 	for {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
+			if stream != nil {
+				stream.Close()
+			}
 			break
 		}
+
 		var msg types.WSMessage
 		if err := json.Unmarshal(message, &msg); err != nil {
 			continue
 		}
-		if msg.Type == "input" {
-			// Will be handled by terminal streaming task
+
+		switch msg.Type {
+		case "attach":
+			if stream != nil {
+				stream.Close()
+			}
+			stream, err = tmux.NewPaneStream(msg.Session, msg.Window)
+			if err != nil {
+				log.Printf("stream error: %v", err)
+				continue
+			}
+			go c.streamOutput(stream)
+
+		case "input":
+			if stream != nil {
+				data, ok := msg.Data.(string)
+				if !ok {
+					continue
+				}
+				stream.Write([]byte(data))
+			}
+
+		case "resize":
+			target := msg.Session
+			if msg.Window > 0 {
+				target = fmt.Sprintf("%s:%d", msg.Session, msg.Window)
+			}
+			exec.Command("tmux", "resize-window", "-t", target,
+				"-x", fmt.Sprintf("%d", msg.Cols),
+				"-y", fmt.Sprintf("%d", msg.Rows)).Run()
 		}
+	}
+}
+
+func (c *Client) streamOutput(stream *tmux.PaneStream) {
+	buf := make([]byte, 4096)
+	for {
+		n, err := stream.Read(buf)
+		if err != nil {
+			break
+		}
+		msg := types.WSMessage{Type: "output", Data: string(buf[:n])}
+		data, _ := json.Marshal(msg)
+		c.send <- data
 	}
 }
 
