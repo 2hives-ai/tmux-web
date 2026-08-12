@@ -11,11 +11,14 @@ type Window struct {
 }
 
 type WSMessage struct {
-	Type    string      `json:"type"`
-	Action  string      `json:"action,omitempty"`
-	Data    interface{} `json:"data,omitempty"`
-	Session string      `json:"session,omitempty"`
-	Window  int         `json:"window,omitempty"`
-	Cols    int         `json:"cols,omitempty"`
-	Rows    int         `json:"rows,omitempty"`
+	Type      string      `json:"type"`
+	Action    string      `json:"action,omitempty"`
+	AgentName string      `json:"agent_name,omitempty"`
+	AgentID   string      `json:"agent_id,omitempty"`
+	Data      interface{} `json:"data,omitempty"`
+	Session   string      `json:"session,omitempty"`
+	Sessions  []Session   `json:"sessions,omitempty"`
+	Window    int         `json:"window,omitempty"`
+	Cols      int         `json:"cols,omitempty"`
+	Rows      int         `json:"rows,omitempty"`
 }
