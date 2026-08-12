@@ -1,18 +1,16 @@
 package main
 
 import (
+	"flag"
 	"log"
 	"net/http"
-	"os"
 	"tmux-web/internal/server"
 	"tmux-web/internal/tmux"
 )
 
 func main() {
-	port := "7890"
-	if p := os.Getenv("TMUX_WEB_PORT"); p != "" {
-		port = p
-	}
+	port := flag.String("port", "7890", "Port to listen on")
+	flag.Parse()
 
 	tmuxClient := tmux.NewClient()
 	hub := server.NewHub()
@@ -24,6 +22,6 @@ func main() {
 	httpServer.RegisterRoutes(mux)
 	mux.Handle("/", staticHandler())
 
-	log.Printf("tmux-web listening on http://localhost:%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	log.Printf("tmux-web listening on http://localhost:%s", *port)
+	log.Fatal(http.ListenAndServe(":"+*port, mux))
 }
