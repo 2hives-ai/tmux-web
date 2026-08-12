@@ -22,6 +22,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	httpServer.RegisterRoutes(mux)
+	mux.Handle("/", staticHandler())
 
 	log.Printf("tmux-web listening on http://localhost:%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
